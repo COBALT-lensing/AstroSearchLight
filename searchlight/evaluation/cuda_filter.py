@@ -154,9 +154,7 @@ class FFTBank:
         time, flux = np.asarray(time), np.asarray(flux)
         cadence = mf._median_cadence(time, 'time')
         n = len(time)
-        polarity_flux = flux-np.median(flux)
-        min_center = mf._minimum_center_flux(polarity_flux)
-        if np.ptp(flux) == 0 or np.max(polarity_flux) < min_center:
+        if np.ptp(flux) == 0:
             return []
         if self.score('event-precheck', time, flux).score < height - 1e-10*max(1., abs(height)):
             return []
@@ -188,14 +186,18 @@ class FFTBank:
             envelope, winner = envelope[m-1:n], winner[m-1:n]
             center_shift = center
         peaks, props = find_peaks(envelope, height=height, prominence=0)
-        min_center = mf._minimum_center_flux(flux-np.median(flux))
+        polarity_flux = np.pad(flux - np.median(flux), m if n <= m else 0)
         matches = []
         for peak, prominence in zip(peaks, props['prominences']):
             observed = int(peak)+center_shift
-            if not 0 <= observed < n or flux[observed]-np.median(flux) < min_center:
+            if not 0 <= observed < n:
                 continue
             index = int(winner[peak])
             if index < 0:
+                continue
+            raw = self._interpolate(index, index + 1, bank['args'])[0].cpu().numpy()
+            weights, sign = mf._template_polarity(raw, center)
+            if weights is None or sign * np.dot(polarity_flux[peak:peak + m], weights) <= 0:
                 continue
             half = self.half_width[index]
             if half is None or not np.isfinite(half) or half <= 0:

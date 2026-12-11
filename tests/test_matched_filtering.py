@@ -164,6 +164,22 @@ class MatchedFilteringTest(unittest.TestCase):
 
         self.assertEqual([match.peak_index for match in matches], [50, 150])
 
+    def test_positive_pulse_can_have_a_centre_cadence_at_baseline(self):
+        time = np.arange(201.0)
+        template_time = np.arange(-15.0, 16.0)
+        pulse = np.exp(-0.5 * (template_time / 4.0) ** 2)
+        flux = 1 + 0.002 * np.sin(time - 100)
+        flux[85:116] += 0.02 * pulse
+        flux[100] = 1.0
+        templates = [MatchedFilterTemplate(pulse, template_time)]
+        options = dict(prominence=0.01, min_score_sigma=None, backend="cpu")
+
+        single = detect_matched_filter_peaks(time, flux, templates, **options)
+        batched = detect_matched_filter_peaks_batched(time, flux[None, :], templates, **options)
+
+        self.assertEqual([match.peak_index for match in single], [100])
+        assert_matches_close(batched[0], single)
+
     def test_negative_centered_templates_are_ignored(self):
         time = np.arange(100.0)
         template_time = np.arange(-5.0, 6.0)

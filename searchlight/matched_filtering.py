@@ -736,13 +736,13 @@ def _passes_template_polarity(
     polarity_flux: np.ndarray,
     detection_start_index: int,
     template: _PreparedMatchedFilterTemplate,
-    min_center_flux: float,
+    min_center_flux: float | None = None,
 ) -> bool:
     if template.polarity_weights is None:
         return True
 
     center_flux = polarity_flux[detection_start_index + template.center]
-    if template.polarity_sign * center_flux < min_center_flux:
+    if min_center_flux is not None and template.polarity_sign * center_flux < min_center_flux:
         return False
 
     segment = polarity_flux[
@@ -1100,7 +1100,6 @@ def _detect_matched_filter_peaks_envelope(
     time_array: np.ndarray,
     search_flux: np.ndarray,
     polarity_flux: np.ndarray,
-    min_center_flux: float,
     prepared_templates: list[_PreparedMatchedFilterTemplate],
     *,
     target_cadence: float,
@@ -1192,10 +1191,8 @@ def _detect_matched_filter_peaks_envelope(
             center_index = detection_center_index - pad_samples
             if not _is_observed_peak(center_index, len(time_array)):
                 continue
-            if (
-                template.polarity_sign
-                * detection_polarity_flux[detection_center_index]
-                < min_center_flux
+            if not _passes_template_polarity(
+                detection_polarity_flux, int(peak_index), template
             ):
                 continue
 
@@ -1238,7 +1235,6 @@ def _detect_matched_filter_peaks_envelope_matrix(
     time_array: np.ndarray,
     search_flux: np.ndarray,
     polarity_flux: np.ndarray,
-    min_center_flux: np.ndarray,
     prepared_templates: list[_PreparedMatchedFilterTemplate],
     *,
     target_cadence: float,
@@ -1407,10 +1403,8 @@ def _detect_matched_filter_peaks_envelope_matrix(
                 center_index = detection_center_index - pad_samples
                 if not _is_observed_peak(center_index, len(time_array)):
                     continue
-                if (
-                    template.polarity_sign
-                    * detection_polarity_flux[curve_index, detection_center_index]
-                    < min_center_flux[curve_index]
+                if not _passes_template_polarity(
+                    detection_polarity_flux[curve_index], int(peak_index), template
                 ):
                     continue
 
@@ -1581,7 +1575,6 @@ def detect_matched_filter_peaks(
 
     search_flux = flux_array - np.mean(flux_array)
     polarity_flux = flux_array - np.median(flux_array)
-    min_center_flux = _minimum_center_flux(polarity_flux)
     prepared_templates = _prepare_envelope_templates(
         templates,
         target_cadence,
@@ -1592,7 +1585,6 @@ def detect_matched_filter_peaks(
         time_array,
         search_flux,
         polarity_flux,
-        min_center_flux,
         prepared_templates,
         target_cadence=target_cadence,
         prominence=prominence,
@@ -1659,7 +1651,6 @@ def detect_matched_filter_peaks_batched(
 
     search_flux = flux_matrix - np.mean(flux_matrix, axis=1, keepdims=True)
     polarity_flux = flux_matrix - np.median(flux_matrix, axis=1, keepdims=True)
-    min_center_flux = np.apply_along_axis(_minimum_center_flux, 1, polarity_flux)
     prepared_templates = _cached_prepare_envelope_templates(
         templates,
         target_cadence,
@@ -1671,7 +1662,6 @@ def detect_matched_filter_peaks_batched(
         time_array,
         search_flux,
         polarity_flux,
-        min_center_flux,
         prepared_templates,
         target_cadence=target_cadence,
         prominence=prominence,
